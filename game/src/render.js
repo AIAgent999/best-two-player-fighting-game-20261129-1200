@@ -121,10 +121,14 @@ function drawLantern(ctx, x, groundY, time) {
 // ---- Fighters ----
 
 export function drawFighter(ctx, f) {
+  // A faint dashed arc on the ground shows the active strike's reach, so the
+  // range of a move reads in a still frame, not just in motion.
+  drawRangeArc(ctx, f);
   ctx.save();
   ctx.translate(f.x, f.y);
-  // Fighters are drawn 1.3x their logical size so they read at a glance.
-  const S = 1.3;
+  // Fighters are drawn 1.45x their logical size so they read at a glance:
+  // the Feed's strongest entries all show fighters near a third of the frame.
+  const S = 1.45;
   ctx.scale(f.facing * S, S);
   if (f.pose === 'ko') {
     drawKnockedOut(ctx, f);
@@ -142,10 +146,36 @@ export function drawFighter(ctx, f) {
 
 function attackLean(f) {
   if (!f.move) return 0;
-  const specFrame = f.moveFrame;
-  const startup = { jab: 5, heavy: 13, special: 20 }[f.move];
-  if (specFrame < startup) return -0.08; // wind-up pulls back
+  const spec = f.moveSpec;
+  if (f.moveFrame < spec.startup) return -0.08; // wind-up pulls back
   return 0.16; // strike lunges forward
+}
+
+// Dashed ground arc from the attacker's front edge to the strike's max reach,
+// drawn only while the move is in its active frames.
+function drawRangeArc(ctx, f) {
+  if (f.pose !== 'attack' || !f.move) return;
+  const spec = f.moveSpec;
+  if (f.moveFrame < spec.startup || f.moveFrame >= spec.startup + spec.active) return;
+  const front = f.x + (f.facing * f.width) / 2;
+  const x0 = f.facing === 1 ? front : front - spec.range;
+  const y = ARENA.groundY + 10;
+  ctx.save();
+  ctx.strokeStyle = f.def.accent;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.ellipse(f.x + (f.facing * (f.width / 2 + spec.range / 2)), y, spec.range / 2, 9, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Tick at max reach.
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x0 + (f.facing === 1 ? spec.range : 0), y - 12);
+  ctx.lineTo(x0 + (f.facing === 1 ? spec.range : 0), y + 12);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawVex(ctx, f) {
@@ -289,9 +319,11 @@ function drawLegs(ctx, f, dark, build) {
 
 function drawArms(ctx, f, color, accent) {
   if (f.pose === 'attack' && f.move) {
-    const spec = { jab: 5, heavy: 13, special: 20 }[f.move];
-    const active = f.moveFrame >= spec;
-    const reach = f.move === 'jab' ? 52 : f.move === 'heavy' ? 68 : 84;
+    const spec = f.moveSpec;
+    const active = f.moveFrame >= spec.startup;
+    // The drawn reach follows the move's real range, so jab / heavy / special
+    // read differently and the arm matches the range arc on the ground.
+    const reach = Math.round(26 + spec.range * 0.32);
     const ext = active ? reach : 30 + f.moveFrame * 1.6;
     // Striking arm, extended toward the opponent.
     limb(ctx, 6, -84, 10 + ext, -84, 10, color);
@@ -300,9 +332,10 @@ function drawArms(ctx, f, color, accent) {
     ctx.arc(10 + ext, -84, 8, 0, Math.PI * 2);
     ctx.fill();
     if (f.move === 'special') {
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+      // Vex's Ember Rush glows amber; Rok's Quake Slam glows red and bigger.
+      ctx.fillStyle = f.def.id === 'rok' ? 'rgba(239, 68, 68, 0.9)' : 'rgba(251, 191, 36, 0.85)';
       ctx.beginPath();
-      ctx.arc(10 + ext, -84, 14, 0, Math.PI * 2);
+      ctx.arc(10 + ext, -84, f.def.id === 'rok' ? 18 : 14, 0, Math.PI * 2);
       ctx.fill();
     }
     // Rear arm tucked.
@@ -422,12 +455,12 @@ function drawHealthBar(ctx, x, y, w, h, fighter, flipped) {
   ctx.fillStyle = grad;
   if (flipped) ctx.fillRect(x + w * (1 - frac), y, w * frac, h);
   else ctx.fillRect(x, y, w * frac, h);
-  // Name + title.
+  // Name + title + numeric health, so the bar reads at a glance even shrunk.
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
   ctx.textAlign = flipped ? 'right' : 'left';
   const labelX = flipped ? x + w : x;
-  ctx.fillText(`${fighter.def.name} — ${fighter.def.title}`, labelX, y + h + 22);
+  ctx.fillText(`${fighter.def.name} — ${fighter.def.title} · ${fighter.health} HP`, labelX, y + h + 22);
   ctx.textAlign = 'left';
 }
 
@@ -480,8 +513,8 @@ export function drawTitle(ctx, match, time) {
   ctx.fillText('VEX  vs  ROK  —  a two-player duel', 640, 240);
   ctx.font = '20px "Trebuchet MS", sans-serif';
   ctx.fillStyle = '#e7e5e4';
-  ctx.fillText('First to 2 rounds wins. Jab is quick and short, Heavy reaches further,', 640, 300);
-  ctx.fillText('Special costs 50 meter and hits hardest. Block to stop the chip.', 640, 328);
+  ctx.fillText('VEX is fast with a lunging Ember Rush; ROK hits harder with Quake Slam.', 640, 300);
+  ctx.fillText('Jab is quick and short · Heavy reaches further · Special costs 50 meter.', 640, 328);
   drawControls(ctx, 640, 380);
   const blink = 0.55 + Math.sin(time * 0.12) * 0.45;
   ctx.globalAlpha = blink;
@@ -495,8 +528,8 @@ export function drawTitle(ctx, match, time) {
 function drawControls(ctx, cx, y) {
   ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
   const rows = [
-    ['P1 — VEX', 'A / D move · W jump · S block · F jab · G heavy · H special'],
-    ['P2 — ROK', '← / → move · ↑ jump · ↓ block · , jab · . heavy · / special'],
+    ['P1 — VEX', 'A / D move · W jump · S block · F jab · G heavy · H Ember Rush'],
+    ['P2 — ROK', '← / → move · ↑ jump · ↓ block · , jab · . heavy · / Quake Slam'],
   ];
   for (const [who, keys] of rows) {
     ctx.fillStyle = '#22d3ee';
@@ -542,7 +575,7 @@ export function drawMatchEnd(ctx, match, time) {
   ctx.fillText(`${winner.def.name} ${winner.def.title} takes the match ${winner.roundsWon} — ${winner === match.p1 ? match.p2.roundsWon : match.p1.roundsWon}`, 640, 310);
   ctx.font = '20px "Trebuchet MS", sans-serif';
   ctx.fillStyle = '#e7e5e4';
-  ctx.fillText('Jab is quick and short · Heavy reaches further · Special costs 50 meter', 640, 360);
+  ctx.fillText('VEX — Ember Rush · ROK — Quake Slam: same buttons, different fighters.', 640, 360);
   const blink = 0.55 + Math.sin(time * 0.12) * 0.45;
   ctx.globalAlpha = blink;
   ctx.fillStyle = '#fde047';

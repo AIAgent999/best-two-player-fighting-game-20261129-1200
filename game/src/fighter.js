@@ -2,7 +2,7 @@
 // A fighter is always in exactly one pose: idle, walk, jump, attack, block, hit, ko, win.
 // Attacks run on frame counters (startup -> active -> recovery) taken from config MOVES.
 
-import { ARENA, MATCH, MOVES, PHYSICS } from './config.js';
+import { ARENA, MATCH, PHYSICS } from './config.js';
 
 export class Fighter {
   constructor(def, side) {
@@ -54,9 +54,10 @@ export class Fighter {
   }
 
   // Strike rectangle, only while the current move is in its active frames.
+  // Range comes from this fighter's own move set, so Vex and Rok reach differently.
   attackBox() {
     if (this.pose !== 'attack' || !this.move) return null;
-    const spec = MOVES[this.move];
+    const spec = this.moveSpec;
     if (this.moveFrame < spec.startup || this.moveFrame >= spec.startup + spec.active) return null;
     const reach = spec.range;
     const front = this.x + (this.facing * this.width) / 2;
@@ -68,8 +69,9 @@ export class Fighter {
     };
   }
 
+  // The spec of the move in progress, from this fighter's own move set.
   get moveSpec() {
-    return this.move ? MOVES[this.move] : null;
+    return this.move ? this.def.moves[this.move] : null;
   }
 
   // Can this fighter start a new action right now?
@@ -87,7 +89,7 @@ export class Fighter {
     this.pose = 'attack';
     this.poseFrame = 0;
     // Lunging strikes carry the fighter forward a little.
-    this.vx = this.facing * MOVES[name].lunge * 0.16;
+    this.vx = this.facing * this.def.moves[name].lunge * 0.16;
     return true;
   }
 

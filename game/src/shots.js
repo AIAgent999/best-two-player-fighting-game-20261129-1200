@@ -15,7 +15,8 @@ export function applyShotPreset(match, shot) {
     return;
   }
   if (shot === 'fight') {
-    // Mid-bout cover: Vex mid-heavy-swing with sparks on Rok's guard.
+    // Mid-bout cover: Vex's Fox Fang lands clean on Rok — hit sparks, damage
+    // number clear of the heads, and the dashed range arc under the strike.
     match.phase = 'fight';
     match.round = 2;
     match.timerFrames = 47 * 60;
@@ -30,14 +31,42 @@ export function applyShotPreset(match, shot) {
     p1.facing = 1;
     p2.facing = -1;
     p1.move = 'heavy';
-    p1.moveFrame = 14; // one frame into the active window
+    p1.moveFrame = 12; // one frame into the active window (startup 11)
     p1.pose = 'attack';
-    p1.poseFrame = 14;
-    p2.pose = 'block';
-    p2.blocking = true;
+    p1.poseFrame = 12;
+    p2.pose = 'hit';
     p2.poseFrame = 6;
     match.effects.spawnSpark(700, 500, p1.def.accent, 2);
-    match.effects.spawnText(700, 462, '-13', '#ffffff');
+    match.effects.spawnText(700, 436, '-12', '#ffffff');
+    match.banner = '';
+    return;
+  }
+  if (shot === 'special') {
+    // The long-range finisher: Vex's Ember Rush connects at full stretch —
+    // ember burst, damage number, and the 180px range arc on the ground.
+    match.phase = 'fight';
+    match.round = 2;
+    match.timerFrames = 31 * 60;
+    p1.reset(560);
+    p2.reset(750);
+    p1.health = 58;
+    p2.health = 71;
+    p1.meter = 0; // just spent 50 on Ember Rush
+    p2.meter = 60;
+    p1.roundsWon = 1;
+    p2.roundsWon = 0;
+    p1.facing = 1;
+    p2.facing = -1;
+    p1.move = 'special';
+    p1.moveFrame = 19; // one frame into the active window (startup 18)
+    p1.pose = 'attack';
+    p1.poseFrame = 19;
+    p2.pose = 'hit';
+    p2.poseFrame = 8;
+    match.effects.spawnSpark(710, 500, p1.def.accent, 3);
+    match.effects.spawnEmberBurst(710, 500, p1.def.accent);
+    match.effects.spawnTrail(540, 546, p1.def.accent);
+    match.effects.spawnText(710, 436, '-21', '#ffffff');
     match.banner = '';
     return;
   }
@@ -70,4 +99,4 @@ export function applyShotPreset(match, shot) {
   match.phase = 'title';
 }
 
-export const SHOT_NAMES = ['title', 'fight', 'ko'];
+export const SHOT_NAMES = ['title', 'fight', 'special', 'ko'];

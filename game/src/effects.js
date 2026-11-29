@@ -5,6 +5,7 @@ export class Effects {
   constructor() {
     this.particles = [];
     this.texts = [];
+    this.shockwaves = []; // expanding ground rings from Quake Slam
     this.shake = 0;
     this.hitstop = 0;
     this.embers = [];
@@ -59,6 +60,44 @@ export class Effects {
     this.texts.push({ x, y, text, color, life: 40, maxLife: 40 });
   }
 
+  // Expanding ground ring where Quake Slam lands.
+  spawnShockwave(x, y) {
+    this.shockwaves.push({ x, y, r: 12, maxR: 150, life: 22, maxLife: 22 });
+  }
+
+  // Ember burst where Ember Rush connects.
+  spawnEmberBurst(x, y, color) {
+    for (let i = 0; i < 14; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 6;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2.5,
+        life: 18 + Math.random() * 14,
+        maxLife: 32,
+        size: 2.5 + Math.random() * 3,
+        color: i % 2 === 0 ? '#fbbf24' : color,
+      });
+    }
+  }
+
+  // A few embers trailing a dashing fighter.
+  spawnTrail(x, y, color) {
+    for (let i = 0; i < 3; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 30,
+        vx: (Math.random() - 0.5) * 1.5,
+        vy: -0.5 - Math.random() * 1.5,
+        life: 16 + Math.random() * 10,
+        maxLife: 26,
+        size: 2 + Math.random() * 2.5,
+        color: i === 0 ? '#fbbf24' : color,
+      });
+    }
+  }
+
   // Freeze the action for a few frames after a clean hit (hitstop).
   freeze(frames) {
     this.hitstop = Math.max(this.hitstop, frames);
@@ -80,6 +119,11 @@ export class Effects {
       t.life--;
     }
     this.texts = this.texts.filter((t) => t.life > 0);
+    for (const s of this.shockwaves) {
+      s.r += (s.maxR - s.r) * 0.22;
+      s.life--;
+    }
+    this.shockwaves = this.shockwaves.filter((s) => s.life > 0);
     for (const e of this.embers) {
       e.y -= e.speed;
       e.sway += 0.02;
@@ -117,6 +161,23 @@ export class Effects {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Shockwave rings, flat on the ground.
+    for (const s of this.shockwaves) {
+      const a = Math.max(0, s.life / s.maxLife);
+      ctx.globalAlpha = a * 0.85;
+      ctx.strokeStyle = '#fdba74';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + 4, s.r, Math.max(4, s.r * 0.16), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.35;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + 4, s.r * 0.7, Math.max(3, s.r * 0.11), 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
     // Floating damage numbers.

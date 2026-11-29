@@ -65,9 +65,12 @@ function render() {
   ctx.save();
   const shake = match.effects.shakeOffset();
   ctx.translate(shake.x, shake.y);
-  drawStage(ctx, frame);
+  // In screenshot mode the frame is frozen at a blink peak, so the title and
+  // result prompts read at full brightness in every capture.
+  const time = shotMode ? 13 : frame;
+  drawStage(ctx, time);
   if (match.phase === 'title') {
-    drawTitle(ctx, match, frame);
+    drawTitle(ctx, match, time);
   } else {
     drawFighter(ctx, match.p1);
     drawFighter(ctx, match.p2);
@@ -78,7 +81,7 @@ function render() {
       drawBanner(ctx, match.banner, match.subBanner);
       drawRoundEndHint(ctx, match);
     } else if (match.phase === 'matchEnd') {
-      drawMatchEnd(ctx, match, frame);
+      drawMatchEnd(ctx, match, time);
     } else if (match.phase === 'fight' && match.banner) {
       drawBanner(ctx, match.banner, match.subBanner);
     }
@@ -92,7 +95,7 @@ function render() {
     ctx.fillStyle = '#e7e5e4';
     ctx.font = '15px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('P1 VEX: A/D move · W jump · S block · F jab · G heavy · H special      P2 ROK: ←/→ move · ↑ jump · ↓ block · , jab · . heavy · / special', 640, ARENA.height - 8);
+    ctx.fillText('P1 VEX: A/D move · W jump · S block · F jab · G heavy · H Ember Rush      P2 ROK: ←/→ move · ↑ jump · ↓ block · , jab · . heavy · / Quake Slam', 640, ARENA.height - 8);
     ctx.textAlign = 'left';
   }
 }

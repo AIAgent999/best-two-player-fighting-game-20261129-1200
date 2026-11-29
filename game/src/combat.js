@@ -3,7 +3,7 @@
 // Combat rules live here: a strike lands once per swing, only inside its active
 // frames, only while both fighters are in the fight phase.
 
-import { ARENA, MATCH, MOVES } from './config.js';
+import { ARENA, MATCH } from './config.js';
 import { Fighter } from './fighter.js';
 import { Effects } from './effects.js';
 import { FIGHTER_DEFS } from './config.js';
@@ -83,6 +83,7 @@ export class Match {
     // Fight phase.
     this.p1.update(input1, this.p2);
     this.p2.update(input2, this.p1);
+    this.spawnSpecialTrails();
     this.resolveStrikes();
     this.separateBodies();
 
@@ -122,8 +123,28 @@ export class Match {
       this.effects.spawnText(contactX, contactY - 26, `-${Math.round(spec.damage * attacker.def.damageScale)}`, '#ffffff');
       this.effects.freeze(spec.hitstop);
       this.onSound('hit', power);
+      // Each special finishes differently: Ember Rush bursts into embers,
+      // Quake Slam cracks the ground under the defender.
+      if (attacker.move === 'special') {
+        if (attacker.def.id === 'rok') {
+          this.effects.spawnShockwave(defender.x, ARENA.groundY);
+          this.effects.shake = Math.max(this.effects.shake, 10);
+        } else {
+          this.effects.spawnEmberBurst(contactX, contactY, attacker.def.accent);
+        }
+      }
     }
     if (result === 'ko') this.endRound(attacker, defender);
+  }
+
+  // While a special dashes, leave a trail of embers behind the attacker.
+  spawnSpecialTrails() {
+    for (const f of [this.p1, this.p2]) {
+      if (f.pose !== 'attack' || f.move !== 'special') continue;
+      const spec = f.moveSpec;
+      if (f.moveFrame < spec.startup || f.moveFrame >= spec.startup + spec.active) continue;
+      this.effects.spawnTrail(f.x - f.facing * 34, f.y - 72, f.def.accent);
+    }
   }
 
   // Keep bodies from walking through each other.
@@ -154,6 +175,9 @@ export class Match {
     loser.pose = 'ko';
     loser.poseFrame = 0;
     winner.celebrate();
+    // KO slow-mo: hold the action for a beat so the finish lands.
+    this.effects.freeze(16);
+    this.effects.shake = Math.max(this.effects.shake, 9);
     this.banner = timeout ? 'TIME UP' : 'K.O.!';
     this.subBanner = `${winner.def.name} TAKES ROUND ${this.round}`;
     this.phase = 'roundEnd';
