@@ -1,0 +1,170 @@
+// The match: round flow, strike resolution, timer and win tracking.
+// Phases: title -> intro -> fight -> roundEnd -> (intro | matchEnd) -> title.
+// Combat rules live here: a strike lands once per swing, only inside its active
+// frames, only while both fighters are in the fight phase.
+
+import { ARENA, MATCH, MOVES } from './config.js';
+import { Fighter } from './fighter.js';
+import { Effects } from './effects.js';
+import { FIGHTER_DEFS } from './config.js';
+
+export class Match {
+  constructor(onSound) {
+    this.onSound = onSound; // (name, power) => void, wired to audio.js
+    this.effects = new Effects();
+    this.p1 = new Fighter(FIGHTER_DEFS.vex, 0);
+    this.p2 = new Fighter(FIGHTER_DEFS.rok, 1);
+    this.phase = 'title';
+    this.phaseFrame = 0;
+    this.round = 1;
+    this.timerFrames = MATCH.roundSeconds * 60;
+    this.banner = '';
+    this.subBanner = '';
+    this.winner = null; // Fighter who won the current round
+    this.matchWinner = null;
+  }
+
+  startMatch() {
+    this.p1.roundsWon = 0;
+    this.p2.roundsWon = 0;
+    this.round = 1;
+    this.matchWinner = null;
+    this.startRound();
+  }
+
+  startRound() {
+    this.p1.reset(ARENA.width / 2 - 260);
+    this.p2.reset(ARENA.width / 2 + 260);
+    this.timerFrames = MATCH.roundSeconds * 60;
+    this.phase = 'intro';
+    this.phaseFrame = 0;
+    this.banner = `ROUND ${this.round}`;
+    this.subBanner = 'FIGHT!';
+    this.winner = null;
+  }
+
+  // One 60fps step. input1/input2 are this frame's player intents.
+  update(input1, input2) {
+    this.phaseFrame++;
+    if (this.effects.hitstop > 0) {
+      this.effects.update();
+      return; // hitstop freezes the fighters, not the sparks
+    }
+
+    if (this.phase === 'intro') {
+      if (this.phaseFrame >= MATCH.introFrames) {
+        this.phase = 'fight';
+        this.phaseFrame = 0;
+        this.banner = '';
+      }
+      this.effects.update();
+      return;
+    }
+
+    if (this.phase === 'roundEnd') {
+      this.effects.update();
+      if (this.phaseFrame >= MATCH.roundEndFrames) {
+        if (this.matchWinner) {
+          this.phase = 'matchEnd';
+          this.phaseFrame = 0;
+        } else {
+          this.round++;
+          this.startRound();
+        }
+      }
+      return;
+    }
+
+    if (this.phase === 'matchEnd' || this.phase === 'title') {
+      this.effects.update();
+      return;
+    }
+
+    // Fight phase.
+    this.p1.update(input1, this.p2);
+    this.p2.update(input2, this.p1);
+    this.resolveStrikes();
+    this.separateBodies();
+
+    this.timerFrames--;
+    if (this.timerFrames <= 0) this.endRoundByTimeout();
+    this.effects.update();
+  }
+
+  // A strike lands once per swing when its active box overlaps the other body.
+  resolveStrikes() {
+    this.tryStrike(this.p1, this.p2);
+    this.tryStrike(this.p2, this.p1);
+  }
+
+  tryStrike(attacker, defender) {
+    const box = attacker.attackBox();
+    if (!box || attacker.moveHasHit) return;
+    if (!defender.alive || defender.pose === 'ko') return;
+    const body = defender.bodyBox();
+    const overlaps =
+      box.x < body.x + body.w && box.x + box.w > body.x &&
+      box.y < body.y + body.h && box.y + box.h > body.y;
+    if (!overlaps) return;
+    attacker.moveHasHit = true;
+    const spec = attacker.moveSpec;
+    const contactX = attacker.x < defender.x ? body.x : body.x + body.w;
+    const contactY = body.y + 34;
+    const result = defender.takeHit(spec, attacker);
+    defender.setHitstun(spec.hitstun);
+    attacker.meter = Math.min(MATCH.maxMeter, attacker.meter + spec.meterGain);
+    if (result === 'blocked') {
+      this.effects.spawnBlockSpark(contactX, contactY);
+      this.onSound('block', 1);
+    } else {
+      const power = attacker.move === 'special' ? 3 : attacker.move === 'heavy' ? 2 : 1;
+      this.effects.spawnSpark(contactX, contactY, attacker.def.accent, power);
+      this.effects.spawnText(contactX, contactY - 26, `-${Math.round(spec.damage * attacker.def.damageScale)}`, '#ffffff');
+      this.effects.freeze(spec.hitstop);
+      this.onSound('hit', power);
+    }
+    if (result === 'ko') this.endRound(attacker, defender);
+  }
+
+  // Keep bodies from walking through each other.
+  separateBodies() {
+    const minGap = (this.p1.width + this.p2.width) / 2 - 6;
+    const gap = this.p2.x - this.p1.x;
+    if (Math.abs(gap) < minGap && this.p1.alive && this.p2.alive) {
+      const push = (minGap - Math.abs(gap)) / 2;
+      const dir = gap >= 0 ? 1 : -1;
+      this.p1.x -= push * dir;
+      this.p2.x += push * dir;
+      this.p1.clampToArena();
+      this.p2.clampToArena();
+    }
+  }
+
+  endRoundByTimeout() {
+    const winner = this.p1.health === this.p2.health
+      ? (this.p1.meter >= this.p2.meter ? this.p1 : this.p2)
+      : (this.p1.health > this.p2.health ? this.p1 : this.p2);
+    const loser = winner === this.p1 ? this.p2 : this.p1;
+    this.endRound(winner, loser, true);
+  }
+
+  endRound(winner, loser, timeout = false) {
+    this.winner = winner;
+    winner.roundsWon++;
+    loser.pose = 'ko';
+    loser.poseFrame = 0;
+    winner.celebrate();
+    this.banner = timeout ? 'TIME UP' : 'K.O.!';
+    this.subBanner = `${winner.def.name} TAKES ROUND ${this.round}`;
+    this.phase = 'roundEnd';
+    this.phaseFrame = 0;
+    this.onSound('ko', 3);
+    if (winner.roundsWon >= MATCH.roundsToWin) {
+      this.matchWinner = winner;
+    }
+  }
+
+  get secondsLeft() {
+    return Math.max(0, Math.ceil(this.timerFrames / 60));
+  }
+}
