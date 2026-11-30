@@ -33,18 +33,26 @@ export function drawStage(ctx, time) {
   sky.addColorStop(1, '#f97316');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, groundY + 4);
-  // Low ember sun.
-  const sun = ctx.createRadialGradient(640, 470, 10, 640, 470, 130);
+  // Slow cloud bands fill the upper sky so the top half never reads empty.
+  drawCloud(ctx, 200 + ((time * 0.12) % 1500), 130, 1.1, time);
+  drawCloud(ctx, 900 + ((time * 0.09 + 500) % 1500), 210, 0.8, time);
+  drawCloud(ctx, 560 + ((time * 0.06 + 1000) % 1500), 80, 1.3, time);
+  // Festival lantern strings cross the mid-sky, clear of the HUD, so the
+  // sky is filled vertically instead of ending in a flat gradient.
+  drawFestoon(ctx, 0, 176, 1280, 246, time);
+  drawFestoon(ctx, 0, 226, 1280, 296, time + 40);
+  // Low ember sun, risen and larger so it fills the mid-sky.
+  const sun = ctx.createRadialGradient(640, 400, 10, 640, 400, 175);
   sun.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
   sun.addColorStop(0.5, 'rgba(249, 115, 22, 0.55)');
   sun.addColorStop(1, 'rgba(249, 115, 22, 0)');
   ctx.fillStyle = sun;
   ctx.beginPath();
-  ctx.arc(640, 470, 130, 0, Math.PI * 2);
+  ctx.arc(640, 400, 175, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#fde68a';
   ctx.beginPath();
-  ctx.arc(640, 470, 46, 0, Math.PI * 2);
+  ctx.arc(640, 400, 54, 0, Math.PI * 2);
   ctx.fill();
   // Mountain ridges.
   ctx.fillStyle = '#312e81';
@@ -102,6 +110,41 @@ export function drawStage(ctx, time) {
   drawLantern(ctx, 1184, groundY, time);
 }
 
+function drawFestoon(ctx, x0, y0, x1, y1, time) {
+  // A sagging string with small glowing paper lanterns, strung across the sky.
+  ctx.strokeStyle = 'rgba(41, 37, 36, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.quadraticCurveTo((x0 + x1) / 2, y1, x1, y0);
+  ctx.stroke();
+  const n = 9;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t;
+    // Point on the quadratic curve at t.
+    const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * y1 + t * t * y0;
+    const glow = 0.55 + Math.sin(time * 0.08 + i * 1.7) * 0.25;
+    ctx.fillStyle = i % 2 === 0 ? `rgba(251, 191, 36, ${glow})` : `rgba(239, 68, 68, ${glow})`;
+    ctx.beginPath();
+    ctx.arc(x, y + 8, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#292524';
+    ctx.fillRect(x - 1, y + 1, 2, 6);
+  }
+}
+
+function drawCloud(ctx, x, y, scale, time) {
+  // A soft band of overlapping ellipses, wrapping around the frame edge.
+  const cx = ((x % 1500) + 1500) % 1500 - 110;
+  ctx.fillStyle = 'rgba(129, 140, 248, 0.16)';
+  for (const [dx, dy, rx, ry] of [[0, 0, 120, 22], [-80, 10, 80, 16], [85, 12, 90, 18], [10, -14, 70, 14]]) {
+    ctx.beginPath();
+    ctx.ellipse(cx + dx * scale, y + dy * scale, rx * scale, ry * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawLantern(ctx, x, groundY, time) {
   const flicker = 0.75 + Math.sin(time * 0.09 + x) * 0.12;
   ctx.fillStyle = '#292524';
@@ -126,9 +169,9 @@ export function drawFighter(ctx, f) {
   drawRangeArc(ctx, f);
   ctx.save();
   ctx.translate(f.x, f.y);
-  // Fighters are drawn 1.45x their logical size so they read at a glance:
-  // the Feed's strongest entries all show fighters near a third of the frame.
-  const S = 1.45;
+  // Fighters are drawn 1.75x their logical size so they read at a glance:
+  // the Feed's strongest covers show fighters near half the frame height.
+  const S = 1.75;
   ctx.scale(f.facing * S, S);
   if (f.pose === 'ko') {
     drawKnockedOut(ctx, f);
@@ -435,6 +478,9 @@ export function drawHUD(ctx, match) {
   // Meter bars.
   drawMeter(ctx, 40, 84, 300, p1);
   drawMeter(ctx, 940, 84, 300, p2);
+  // Combo badges under each meter: a running hit string reads at a glance.
+  drawComboBadge(ctx, 40, 136, p1, false);
+  drawComboBadge(ctx, 1240, 136, p2, true);
   // Round label.
   ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
@@ -448,6 +494,14 @@ function drawHealthBar(ctx, x, y, w, h, fighter, flipped) {
   ctx.fillStyle = '#292524';
   ctx.fillRect(x, y, w, h);
   const frac = Math.max(0, fighter.health / MATCH.maxHealth);
+  const displayFrac = Math.max(0, (fighter.displayHealth ?? fighter.health) / MATCH.maxHealth);
+  // White chip bar: the drained segment lingers, then shrinks toward the
+  // real health, so recent damage stays readable in a still frame.
+  if (displayFrac > frac) {
+    ctx.fillStyle = '#fafaf9';
+    if (flipped) ctx.fillRect(x + w * (1 - displayFrac), y, w * (displayFrac - frac), h);
+    else ctx.fillRect(x + w * frac, y, w * (displayFrac - frac), h);
+  }
   const grad = ctx.createLinearGradient(x, y, x + w, y);
   grad.addColorStop(0, '#facc15');
   grad.addColorStop(0.6, '#f97316');
@@ -455,6 +509,11 @@ function drawHealthBar(ctx, x, y, w, h, fighter, flipped) {
   ctx.fillStyle = grad;
   if (flipped) ctx.fillRect(x + w * (1 - frac), y, w * frac, h);
   else ctx.fillRect(x, y, w * frac, h);
+  // Segment ticks every 10 HP: the bar reads in chunks even when shrunk.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  for (let i = 1; i < 10; i++) {
+    ctx.fillRect(x + (w * i) / 10 - 1, y, 2, h);
+  }
   // Name + title + numeric health, so the bar reads at a glance even shrunk.
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
@@ -477,20 +536,31 @@ function drawPips(ctx, x, y, won, rightAligned = false) {
   }
 }
 
+function drawComboBadge(ctx, x, y, fighter, rightAligned) {
+  if (fighter.combo < 2) return;
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 24px "Trebuchet MS", sans-serif';
+  ctx.textAlign = rightAligned ? 'right' : 'left';
+  const dmg = fighter.comboDamage ? ` · ${fighter.comboDamage} DMG` : '';
+  ctx.fillText(`COMBO x${fighter.combo}${dmg}`, x, y);
+  ctx.textAlign = 'left';
+}
+
 function drawMeter(ctx, x, y, w, fighter) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.fillRect(x - 2, y - 2, w + 4, 12);
   ctx.fillStyle = '#164e63';
   ctx.fillRect(x, y, w, 8);
   const frac = fighter.meter / MATCH.maxMeter;
-  ctx.fillStyle = fighter.meter >= MATCH.specialCost ? '#22d3ee' : '#0e7490';
+  const ready = fighter.meter >= MATCH.specialCost;
+  ctx.fillStyle = ready ? '#22d3ee' : '#0e7490';
   ctx.fillRect(x, y, w * frac, 8);
-  if (fighter.meter >= MATCH.specialCost) {
-    ctx.fillStyle = '#a5f3fc';
-    ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('SPECIAL READY', x, y + 24);
-  }
+  // The meter is named for the special it charges, so the HUD says what the
+  // bar is for instead of showing an anonymous fill.
+  ctx.fillStyle = ready ? '#a5f3fc' : 'rgba(165, 243, 252, 0.55)';
+  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`${fighter.def.moves.special.name.toUpperCase()}${ready ? ' READY' : ''}`, x, y + 24);
 }
 
 // ---- Screens ----
@@ -515,7 +585,9 @@ export function drawTitle(ctx, match, time) {
   ctx.fillStyle = '#e7e5e4';
   ctx.fillText('VEX is fast with a lunging Ember Rush; ROK hits harder with Quake Slam.', 640, 300);
   ctx.fillText('Jab is quick and short · Heavy reaches further · Special costs 50 meter.', 640, 328);
-  drawControls(ctx, 640, 380);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('Clean hits build a COMBO · mid-swing hits score a COUNTER! · jump-in air attacks beat block!', 640, 356);
+  drawControls(ctx, 640, 396);
   const blink = 0.55 + Math.sin(time * 0.12) * 0.45;
   ctx.globalAlpha = blink;
   ctx.fillStyle = '#fde047';
@@ -528,8 +600,8 @@ export function drawTitle(ctx, match, time) {
 function drawControls(ctx, cx, y) {
   ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
   const rows = [
-    ['P1 — VEX', 'A / D move · W jump · S block · F jab · G heavy · H Ember Rush'],
-    ['P2 — ROK', '← / → move · ↑ jump · ↓ block · , jab · . heavy · / Quake Slam'],
+    ['P1 — VEX', 'A / D move · W jump · S block · F jab · G heavy · H special'],
+    ['P2 — ROK', '← / → move · ↑ jump · ↓ block · , jab · . heavy · / special'],
   ];
   for (const [who, keys] of rows) {
     ctx.fillStyle = '#22d3ee';

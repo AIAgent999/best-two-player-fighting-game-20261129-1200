@@ -86,6 +86,8 @@ export class Match {
     this.spawnSpecialTrails();
     this.resolveStrikes();
     this.separateBodies();
+    this.updateComboTimers();
+    this.updateDisplayHealth();
 
     this.timerFrames--;
     if (this.timerFrames <= 0) this.endRoundByTimeout();
@@ -96,6 +98,28 @@ export class Match {
   resolveStrikes() {
     this.tryStrike(this.p1, this.p2);
     this.tryStrike(this.p2, this.p1);
+  }
+
+  // A combo string lives 1.5s between clean hits; getting hit ends your own.
+  updateComboTimers() {
+    for (const f of [this.p1, this.p2]) {
+      if (f.comboTimer > 0) {
+        f.comboTimer--;
+        if (f.comboTimer === 0) { f.combo = 0; f.comboDamage = 0; }
+      }
+    }
+  }
+
+  // The white chip bar on the HUD drains toward real health, so recent
+  // damage stays readable for a beat after the hit.
+  updateDisplayHealth() {
+    for (const f of [this.p1, this.p2]) {
+      if (f.displayHealth > f.health) {
+        f.displayHealth = Math.max(f.health, f.displayHealth - Math.max(0.35, (f.displayHealth - f.health) * 0.05));
+      } else {
+        f.displayHealth = f.health;
+      }
+    }
   }
 
   tryStrike(attacker, defender) {
@@ -111,17 +135,47 @@ export class Match {
     const spec = attacker.moveSpec;
     const contactX = attacker.x < defender.x ? body.x : body.x + body.w;
     const contactY = body.y + 34;
-    const result = defender.takeHit(spec, attacker);
+    // A counter: the defender is mid-swing (startup or active frames) when
+    // the strike lands — reading the opponent is rewarded with a bigger beat.
+    const isCounter = defender.pose === 'attack' && defender.move &&
+      defender.moveFrame < defender.moveSpec.startup + defender.moveSpec.active;
+    // An air attack is an overhead: it beats a standing block.
+    const isOverhead = attacker.move === 'air';
+    const beatsBlock = isOverhead && defender.blocking && defender.onGround;
+    const result = defender.takeHit(spec, attacker, isOverhead);
     defender.setHitstun(spec.hitstun);
     attacker.meter = Math.min(MATCH.maxMeter, attacker.meter + spec.meterGain);
     if (result === 'blocked') {
+      attacker.combo = 0;
+      attacker.comboTimer = 0;
+      attacker.comboDamage = 0;
       this.effects.spawnBlockSpark(contactX, contactY);
       this.onSound('block', 1);
     } else {
+      // Clean hit: extend the attacker's combo, end the defender's.
+      const damage = Math.round(spec.damage * attacker.def.damageScale);
+      attacker.combo = attacker.comboTimer > 0 ? attacker.combo + 1 : 1;
+      attacker.comboDamage = attacker.comboTimer > 0 ? (attacker.comboDamage || 0) + damage : damage;
+      attacker.comboTimer = MATCH.comboWindow;
+      defender.combo = 0;
+      defender.comboTimer = 0;
+      defender.comboDamage = 0;
       const power = attacker.move === 'special' ? 3 : attacker.move === 'heavy' ? 2 : 1;
       this.effects.spawnSpark(contactX, contactY, attacker.def.accent, power);
-      this.effects.spawnText(contactX, contactY - 26, `-${Math.round(spec.damage * attacker.def.damageScale)}`, '#ffffff');
-      this.effects.freeze(spec.hitstop);
+      if (power >= 2 || attacker.move === 'air') {
+        this.effects.spawnSlash(contactX, contactY, attacker.def.accent, attacker.facing);
+      }
+      this.effects.spawnText(contactX, contactY - 26, `-${damage}`, '#ffffff');
+      this.effects.freeze(spec.hitstop + (isCounter ? 4 : 0));
+      if (isCounter) {
+        this.effects.spawnText(contactX, contactY - 92, 'COUNTER!', '#fde047', 34);
+      }
+      if (beatsBlock) {
+        this.effects.spawnText(contactX, contactY - 92, 'OVERHEAD!', '#fde047', 34);
+      }
+      if (attacker.combo >= 2) {
+        this.effects.spawnText(contactX, contactY - 58, `COMBO x${attacker.combo}`, '#fbbf24', 30);
+      }
       this.onSound('hit', power);
       // Each special finishes differently: Ember Rush bursts into embers,
       // Quake Slam cracks the ground under the defender.

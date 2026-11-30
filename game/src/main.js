@@ -71,6 +71,9 @@ function render() {
   drawStage(ctx, time);
   if (match.phase === 'title') {
     drawTitle(ctx, match, time);
+    // The HUD stays visible on the title screen, so even the title thumbnail
+    // reads as a two-player fighting game at a glance.
+    drawHUD(ctx, match);
   } else {
     drawFighter(ctx, match.p1);
     drawFighter(ctx, match.p2);
@@ -95,7 +98,7 @@ function render() {
     ctx.fillStyle = '#e7e5e4';
     ctx.font = '15px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('P1 VEX: A/D move · W jump · S block · F jab · G heavy · H Ember Rush      P2 ROK: ←/→ move · ↑ jump · ↓ block · , jab · . heavy · / Quake Slam', 640, ARENA.height - 8);
+    ctx.fillText('P1 VEX: A/D · W jump · S block · F jab · G heavy · H Ember Rush · jump+F/G air attack     P2 ROK: ←/→ · ↑ jump · ↓ block · , jab · . heavy · / Quake Slam', 640, ARENA.height - 8);
     ctx.textAlign = 'left';
   }
 }

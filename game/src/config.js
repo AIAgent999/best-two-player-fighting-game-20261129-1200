@@ -18,6 +18,7 @@ export const MATCH = {
   introFrames: 50, // "ROUND 1 — FIGHT!" beat before controls unlock
   roundEndFrames: 110, // banner hold after a KO before the next round
   matchEndFrames: 200, // banner hold before the results screen
+  comboWindow: 90, // frames a combo stays alive between clean hits (1.5s)
 };
 
 // One entry per move. startup/active/recovery are frames at 60fps.
@@ -72,6 +73,24 @@ export const FIGHTER_MOVES = {
       meterGain: 0,
       lunge: 120,
     },
+    // Jump-in overhead: jump + jab/heavy in the air. Dives onto the foe and
+    // beats block — the answer to a turtling opponent, and the reason to
+    // anti-air with a quick jab instead of holding block.
+    air: {
+      name: 'Ember Dive',
+      startup: 6,
+      active: 5,
+      recovery: 14,
+      range: 95,
+      damage: 10,
+      chipDamage: 0,
+      pushback: 12,
+      hitstun: 16,
+      blockstun: 0,
+      hitstop: 6,
+      meterGain: 8,
+      lunge: 0,
+    },
   },
   rok: {
     jab: {
@@ -118,6 +137,21 @@ export const FIGHTER_MOVES = {
       hitstop: 12,
       meterGain: 0,
       lunge: 60,
+    },
+    air: {
+      name: 'Stone Drop',
+      startup: 9,
+      active: 6,
+      recovery: 18,
+      range: 105,
+      damage: 14,
+      chipDamage: 0,
+      pushback: 16,
+      hitstun: 18,
+      blockstun: 0,
+      hitstop: 8,
+      meterGain: 8,
+      lunge: 0,
     },
   },
 };

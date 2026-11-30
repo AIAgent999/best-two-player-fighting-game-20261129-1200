@@ -5,6 +5,7 @@ export class Effects {
   constructor() {
     this.particles = [];
     this.texts = [];
+    this.slashes = []; // crescent slash arcs at heavy / special / air contacts
     this.shockwaves = []; // expanding ground rings from Quake Slam
     this.shake = 0;
     this.hitstop = 0;
@@ -56,8 +57,8 @@ export class Effects {
     }
   }
 
-  spawnText(x, y, text, color) {
-    this.texts.push({ x, y, text, color, life: 40, maxLife: 40 });
+  spawnText(x, y, text, color, size = 26) {
+    this.texts.push({ x, y, text, color, size, life: 40, maxLife: 40 });
   }
 
   // Expanding ground ring where Quake Slam lands.
@@ -98,6 +99,11 @@ export class Effects {
     }
   }
 
+  // A white crescent slash at the contact point: the hit reads in one frame.
+  spawnSlash(x, y, color, facing) {
+    this.slashes.push({ x, y, color, facing, life: 12, maxLife: 12 });
+  }
+
   // Freeze the action for a few frames after a clean hit (hitstop).
   freeze(frames) {
     this.hitstop = Math.max(this.hitstop, frames);
@@ -119,6 +125,8 @@ export class Effects {
       t.life--;
     }
     this.texts = this.texts.filter((t) => t.life > 0);
+    for (const s of this.slashes) s.life--;
+    this.slashes = this.slashes.filter((s) => s.life > 0);
     for (const s of this.shockwaves) {
       s.r += (s.maxR - s.r) * 0.22;
       s.life--;
@@ -163,6 +171,27 @@ export class Effects {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    // Slash arcs: a bright crescent that swings across the contact point.
+    for (const s of this.slashes) {
+      const a = Math.max(0, s.life / s.maxLife);
+      // The arc sweeps in the direction of the strike.
+      const sweep = s.facing * (-0.9 + (1 - a) * 1.8);
+      const lo = Math.min(sweep - 0.7, sweep + 0.7);
+      const hi = Math.max(sweep - 0.7, sweep + 0.7);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 46, lo, hi);
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.8;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 56, lo + 0.1, hi - 0.1);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     // Shockwave rings, flat on the ground.
     for (const s of this.shockwaves) {
       const a = Math.max(0, s.life / s.maxLife);
@@ -184,7 +213,7 @@ export class Effects {
     ctx.textAlign = 'center';
     for (const t of this.texts) {
       ctx.globalAlpha = Math.min(1, t.life / 18);
-      ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
+      ctx.font = `bold ${t.size ?? 26}px "Trebuchet MS", sans-serif`;
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, t.x, t.y);
     }

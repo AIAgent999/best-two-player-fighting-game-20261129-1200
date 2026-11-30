@@ -20,6 +20,10 @@ export class Fighter {
     this.vy = 0;
     this.onGround = true;
     this.health = MATCH.maxHealth;
+    this.displayHealth = MATCH.maxHealth; // lags behind health: the white chip bar
+    this.combo = 0; // consecutive clean hits landed by this fighter
+    this.comboTimer = 0; // frames left before the combo string expires
+    this.comboDamage = 0; // total damage of the current combo string
     this.meter = 0;
     this.pose = 'idle';
     this.poseFrame = 0;
@@ -80,7 +84,10 @@ export class Fighter {
   }
 
   startMove(name) {
-    if (this.busy || !this.onGround) return false;
+    // Ground moves need the ground; the air move needs the air.
+    if (this.busy) return false;
+    if (name === 'air' && this.onGround) return false;
+    if (name !== 'air' && !this.onGround) return false;
     if (name === 'special' && this.meter < MATCH.specialCost) return false;
     if (name === 'special') this.meter -= MATCH.specialCost;
     this.move = name;
@@ -90,14 +97,18 @@ export class Fighter {
     this.poseFrame = 0;
     // Lunging strikes carry the fighter forward a little.
     this.vx = this.facing * this.def.moves[name].lunge * 0.16;
+    // An air attack dives: the strike falls onto the foe instead of sailing
+    // over a grounded defender's head.
+    if (name === 'air') this.vy = Math.max(this.vy, 7);
     return true;
   }
 
   // Apply an incoming strike. Returns 'blocked' | 'hit' | 'ko'.
-  takeHit(spec, attacker) {
+  // An overhead (air attack) beats block: it lands for full damage.
+  takeHit(spec, attacker, unblockable = false) {
     const damage = Math.round(spec.damage * attacker.def.damageScale);
     const chip = Math.round(spec.chipDamage * attacker.def.damageScale);
-    if (this.blocking && this.onGround && this.pose !== 'hit') {
+    if (!unblockable && this.blocking && this.onGround && this.pose !== 'hit') {
       this.health = Math.max(0, this.health - chip);
       this.pose = 'block';
       this.poseFrame = 0;
@@ -188,6 +199,11 @@ export class Fighter {
       this.onGround = false;
       this.pose = 'jump';
       this.poseFrame = 0;
+    }
+
+    // Air attack: jab or heavy while airborne starts the overhead dive.
+    if (!this.onGround && !this.blocking) {
+      if (input.jab || input.heavy) this.startMove('air');
     }
 
     if (this.onGround && !this.blocking) {
